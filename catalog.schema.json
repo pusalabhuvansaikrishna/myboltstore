@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Bolt Store catalog (catalog.json, schemaVersion 2)",
+  "description": "Registers app repositories. Versions, APKs, sizes, dates and release notes are NOT listed here: Bolt Store reads them from each repository's latest GitHub Release. The app additionally rejects duplicate ids (case-insensitive) and duplicate packageName values; one invalid entry never hides the others. Unknown properties are ignored.",
+  "type": "object",
+  "required": ["schemaVersion", "apps"],
+  "properties": {
+    "schemaVersion": { "const": 2 },
+    "storeName": { "type": "string", "minLength": 1, "maxLength": 60, "description": "Title shown in the app. Default: Bolt Store." },
+    "updatedAt": { "type": "string", "description": "Informational ISO-8601 timestamp." },
+    "apps": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "owner", "repo"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$", "description": "Stable identifier inside this catalog. Never reuse it for another app." },
+          "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "description": { "type": "string", "maxLength": 4000 },
+          "owner": { "type": "string", "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$", "description": "GitHub user or organization that owns the app repository." },
+          "repo": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,100}$", "description": "Repository name (without .git) whose Releases contain the APK." },
+          "packageName": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$", "description": "Recommended. Expected applicationId; every downloaded APK is checked against it and it lets Bolt Store detect installed versions before the first download." },
+          "category": { "type": "string", "maxLength": 40, "description": "Used for the category filter. Default: Apps." },
+          "iconPath": { "type": "string", "maxLength": 255, "description": "Relative path of a PNG/JPEG/WebP icon inside the CATALOG repository, e.g. icons/geox.png." },
+          "iconUrl": { "type": "string", "format": "uri", "pattern": "^https://", "description": "Alternative to iconPath: https URL on a GitHub content host (raw.githubusercontent.com, github.com, avatars.githubusercontent.com, user-images.githubusercontent.com)." },
+          "visibility": { "enum": ["public", "private", "hidden"], "default": "public", "description": "public: shown to everyone. private: only shown and queried when signed in (the repository is private). hidden: kept in the file but not shown." },
+          "order": { "type": "integer", "minimum": -100000, "maximum": 100000, "default": 1000, "description": "Sort key (ascending), then name." },
+          "includePrereleases": { "type": "boolean", "default": false, "description": "Also consider GitHub releases marked as pre-release. Drafts are never used." },
+          "apkAssetPattern": { "type": "string", "maxLength": 200, "description": "Regular expression the APK asset name must fully match, when a release has several APKs." },
+          "signingCertificateSha256": { "type": "string", "pattern": "^([0-9A-Fa-f]{2}:?){31}[0-9A-Fa-f]{2}$", "description": "Optional pin: SHA-256 of the app's signing certificate (apksigner verify --print-certs). APKs signed with another key are rejected." }
+        }
+      }
+    }
+  }
+}

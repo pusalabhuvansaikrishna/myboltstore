@@ -1,0 +1,46 @@
+# Build output
+*.iml
+.gradle/
+/build/
+/app/build/
+/captures
+.externalNativeBuild
+.cxx
+.kotlin/
+
+# Local machine configuration (contains the SDK path) – never commit
+local.properties
+
+# Android Studio
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+/.idea/deploymentTargetDropDown.xml
+/.idea/deploymentTargetSelector.xml
+.DS_Store
+
+# Generated packages – distribute APKs through GitHub Releases, never via git
+*.apk
+*.aab
+*.apks
+*.ap_
+*.dex
+output-metadata.json
+
+# Signing material and secrets – NEVER commit
+*.jks
+*.keystore
+*.p12
+*.pk8
+*.pem
+*.der
+keystore.properties
+signing.properties
+secrets.properties
+.env
+.env.*
+*token*.txt
+*pat*.txt

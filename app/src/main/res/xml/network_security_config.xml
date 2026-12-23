@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    HTTPS only. Cleartext is disabled and only system CAs are trusted (user-installed CAs are
+    ignored), which prevents casual interception of the GitHub token by a proxy with a user CA.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

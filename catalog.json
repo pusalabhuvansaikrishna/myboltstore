@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 2,
+  "storeName": "Bolt Store",
+  "updatedAt": "2026-12-23T00:00:00Z",
+  "apps": [
+    {
+      "id": "geox",
+      "name": "GeoX",
+      "description": "Sets the device's GPS location system-wide through Android's mock-location mechanism: pick a point, simulate movement along a route, replay recorded trips. No root needed.",
+      "owner": "pusalabhuvansaikrishna",
+      "repo": "GPSMock",
+      "packageName": "com.gpsmock.app",
+      "category": "Tools",
+      "iconPath": "icons/geox.png",
+      "visibility": "private",
+      "order": 10
+    },
+    {
+      "id": "call-recorder",
+      "name": "Call Recorder",
+      "description": "Records phone calls (Android 9+). A floating button appears on every call; selected contacts are recorded automatically. Recordings are saved to Music/Call Recordings.",
+      "owner": "pusalabhuvansaikrishna",
+      "repo": "CallRecorder",
+      "packageName": "com.callrecorder.app",
+      "category": "Utilities",
+      "visibility": "private",
+      "order": 20
+    },
+    {
+      "id": "bolt-store",
+      "name": "Bolt Store",
+      "description": "This store. Install updates of Bolt Store itself from here.",
+      "owner": "pusalabhuvansaikrishna",
+      "repo": "myprivatestore",
+      "packageName": "com.myprivatestore.app",
+      "category": "System",
+      "visibility": "public",
+      "order": 90
+    }
+  ]
+}

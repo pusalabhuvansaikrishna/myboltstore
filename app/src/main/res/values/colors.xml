@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand: black + lime. -->
+    <color name="brand_lime">#FFC1E328</color>
+    <color name="bolt_side">#FF657031</color>
+    <color name="icon_background">#FF35372C</color>
+    <color name="window_background">#FF000000</color>
+</resources>

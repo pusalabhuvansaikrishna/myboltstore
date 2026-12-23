@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 11 and lower. Backups are disabled (allowBackup=false); these rules additionally
+    exclude every domain in case backup is forced (e.g. adb backup on debuggable builds).
+    The GitHub session is encrypted with a non-exportable Android Keystore key that cannot be restored.
+-->
+<full-backup-content>
+    <exclude domain="sharedpref" path="." />
+    <exclude domain="file" path="." />
+    <exclude domain="database" path="." />
+    <exclude domain="root" path="." />
+    <exclude domain="external" path="." />
+</full-backup-content>

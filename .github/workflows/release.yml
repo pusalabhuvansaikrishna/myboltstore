@@ -1,0 +1,195 @@
+# ---------------------------------------------------------------------------------------------
+# Bolt Store – self-distribution. Pushing tag v<versionName> (see app/build.gradle.kts) runs the
+# unit tests, builds the release APK, signs it with the Bolt Store release key, verifies it and
+# publishes it as a GitHub Release of THIS repository. The catalog entry "bolt-store" in
+# catalog.json points here, so Bolt Store offers its own updates like any other app.
+#
+# Secrets (required): SIGNING_KEYSTORE_BASE64, SIGNING_KEYSTORE_PASSWORD, SIGNING_KEY_ALIAS,
+#                     SIGNING_KEY_PASSWORD  – the Bolt Store release key (never committed).
+# Variables (non-secret, Settings → Secrets and variables → Actions → Variables):
+#   BOLT_GITHUB_CLIENT_ID  public Client ID of the GitHub App used for "Sign in with GitHub".
+#                          Without it the build still works but only token sign-in is offered.
+#   BOLT_CATALOG_REPO      owner/repo of catalog.json (default: this repository)
+#   BOLT_CATALOG_PATH      path of the catalog (default: catalog.json)
+# Only the automatic GITHUB_TOKEN (contents: write on this repository) is used to publish.
+# ---------------------------------------------------------------------------------------------
+name: Release Bolt Store
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TAG: ${{ github.ref_name }}
+      APP_MODULE: ${{ vars.APP_MODULE || 'app' }}
+    steps:
+      - name: Check signing secrets are configured
+        env:
+          KS_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          missing=""
+          [ -n "$KS_B64" ]    || missing="$missing SIGNING_KEYSTORE_BASE64"
+          [ -n "$KS_PASS" ]   || missing="$missing SIGNING_KEYSTORE_PASSWORD"
+          [ -n "$KEY_ALIAS" ] || missing="$missing SIGNING_KEY_ALIAS"
+          [ -n "$KEY_PASS" ]  || missing="$missing SIGNING_KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing. Create a release keystore once (keytool -genkeypair -v -keystore release.jks -keyalg RSA -keysize 4096 -validity 10000 -alias release), back it up safely, and add the four SIGNING_* secrets. Nothing was published."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Locate Gradle project
+        env:
+          PROJECT_DIR_VAR: ${{ vars.PROJECT_DIR }}
+        run: |
+          set -euo pipefail
+          if [ -n "$PROJECT_DIR_VAR" ]; then dir="$PROJECT_DIR_VAR"
+          elif ls settings.gradle* >/dev/null 2>&1; then dir="."
+          else
+            dir="$(find . -maxdepth 3 \( -name settings.gradle -o -name settings.gradle.kts \) -not -path '*/build/*' -printf '%h\n' | sort | head -1)"
+          fi
+          if [ -z "$dir" ] || [ ! -f "$dir/gradlew" ]; then
+            echo "::error::No Gradle project with a gradlew wrapper found. Set the PROJECT_DIR variable."; exit 1
+          fi
+          chmod +x "$dir/gradlew"
+          echo "PROJECT_DIR=$dir" >> "$GITHUB_ENV"
+          echo "Gradle project: $dir"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ vars.JAVA_VERSION || '25' }}  # matches gradle/gradle-daemon-jvm.properties
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: Unit tests
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: ./gradlew --no-daemon ":${APP_MODULE}:testDebugUnitTest"
+
+      - name: Build release APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        env:
+          BOLT_GITHUB_CLIENT_ID: ${{ vars.BOLT_GITHUB_CLIENT_ID }}
+          BOLT_CATALOG_REPO: ${{ vars.BOLT_CATALOG_REPO || github.repository }}
+          BOLT_CATALOG_PATH: ${{ vars.BOLT_CATALOG_PATH || 'catalog.json' }}
+        run: |
+          if [ -z "$BOLT_GITHUB_CLIENT_ID" ]; then
+            echo "::warning::BOLT_GITHUB_CLIENT_ID is not set – this build offers only personal-access-token sign-in."
+          fi
+          ./gradlew --no-daemon ":${APP_MODULE}:assembleRelease"
+
+      - name: Sign with the release key (secrets never echoed)
+        env:
+          KS_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          OUT="$PROJECT_DIR/$APP_MODULE/build/outputs/apk/release"
+          mapfile -t APKS < <(find "$OUT" -maxdepth 1 -name '*.apk' | sort)
+          if [ "${#APKS[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one release APK in $OUT, found ${#APKS[@]} (ABI splits are not supported by this workflow)."; exit 1
+          fi
+          KS="$RUNNER_TEMP/release.jks"
+          umask 077
+          printf '%s' "$KS_B64" | base64 -d > "$KS"
+          "$BT/zipalign" -p -f 4 "${APKS[0]}" "$RUNNER_TEMP/aligned.apk"
+          # Re-signing replaces any signature Gradle applied (e.g. a debug key) with the release key.
+          "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KS_PASS --key-pass env:KEY_PASS \
+            --out "$RUNNER_TEMP/signed.apk" "$RUNNER_TEMP/aligned.apk"
+          rm -f "$KS"
+          echo "BUILD_TOOLS=$BT" >> "$GITHUB_ENV"
+
+      - name: Verify APK and read its metadata
+        run: |
+          set -euo pipefail
+          APK="$RUNNER_TEMP/signed.apk"
+          CERTS="$("$BUILD_TOOLS/apksigner" verify --print-certs "$APK")"
+          CERT_SHA="$(echo "$CERTS" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -1)"
+          if echo "$CERTS" | grep -qi "CN=Android Debug"; then
+            echo "::error::The APK is signed with an Android debug certificate. Use a real release keystore."; exit 1
+          fi
+          BADGING="$("$BUILD_TOOLS/aapt2" dump badging "$APK")"
+          if echo "$BADGING" | grep -q "application-debuggable"; then
+            echo "::error::This is a debuggable build. Publish a release build."; exit 1
+          fi
+          PKG="$(echo "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+          VCODE="$(echo "$BADGING" | sed -n "s/^package: .* versionCode='\([0-9]*\)'.*/\1/p")"
+          VNAME="$(echo "$BADGING" | sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p")"
+          MINSDK="$(echo "$BADGING" | sed -n "s/^minSdkVersion:'\([0-9]*\)'.*/\1/p")"
+          LABEL="$(echo "$BADGING" | sed -n "s/^application-label:'\([^']*\)'.*/\1/p")"
+          if [ -z "$PKG" ] || [ -z "$VCODE" ] || [ -z "$VNAME" ]; then
+            echo "::error::Could not read package name / versionCode / versionName from the APK."; exit 1
+          fi
+          if [ "$TAG" != "v$VNAME" ]; then
+            echo "::error::Tag $TAG does not match versionName $VNAME. Tag the commit as v$VNAME (or fix versionName)."; exit 1
+          fi
+          REPO_NAME="$(echo "${GITHUB_REPOSITORY#*/}" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9._\n-' '-')"
+          ASSET="${REPO_NAME}-v${VNAME}.apk"
+          cp "$APK" "$RUNNER_TEMP/$ASSET"
+          SHA="$(sha256sum "$RUNNER_TEMP/$ASSET" | cut -d' ' -f1)"
+          {
+            echo "PKG=$PKG"; echo "VCODE=$VCODE"; echo "VNAME=$VNAME"; echo "MINSDK=${MINSDK:-1}"
+            echo "LABEL=$LABEL"; echo "ASSET=$ASSET"; echo "SHA=$SHA"; echo "CERT_SHA=$CERT_SHA"
+          } >> "$GITHUB_ENV"
+          {
+            echo "### $LABEL $VNAME"
+            echo "| | |"; echo "|---|---|"
+            echo "| Package | \`$PKG\` |"; echo "| versionCode | $VCODE |"; echo "| minSdk | ${MINSDK:-?} |"
+            echo "| Asset | \`$ASSET\` |"; echo "| SHA-256 | \`$SHA\` |"
+            echo "| Signing certificate SHA-256 | \`$CERT_SHA\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check versionCode increases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          PREV_BODY="$(gh release view --repo "$GITHUB_REPOSITORY" --json body -q .body 2>/dev/null || true)"
+          PREV="$(printf '%s' "$PREV_BODY" | grep -o '<!-- boltstore {[^}]*} -->' | sed 's/^<!-- boltstore //; s/ -->$//' | jq -r '.versionCode // empty' 2>/dev/null || true)"
+          if [ -n "$PREV" ] && [ "$VCODE" -le "$PREV" ]; then
+            echo "::error::versionCode $VCODE is not higher than the latest release ($PREV). Android would refuse the update."; exit 1
+          fi
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release $TAG already exists. Bump versionCode/versionName and push a new tag."; exit 1
+          fi
+          NOTES="$RUNNER_TEMP/notes.md"
+          # Release notes: optional `release-notes/<tag>.md` in the repository, else the commit message.
+          if [ -f "$PROJECT_DIR/release-notes/$TAG.md" ]; then cp "$PROJECT_DIR/release-notes/$TAG.md" "$NOTES"
+          elif [ -f "release-notes/$TAG.md" ]; then cp "release-notes/$TAG.md" "$NOTES"
+          else git log -1 --format='%B' > "$NOTES"
+          fi
+          META="$(jq -cn --arg pkg "$PKG" --argjson vc "$VCODE" --arg vn "$VNAME" --argjson min "$MINSDK" \
+            --arg sha "$SHA" --arg asset "$ASSET" \
+            '{packageName:$pkg, versionCode:$vc, versionName:$vn, minSdk:$min, sha256:$sha, asset:$asset}')"
+          printf '\n\n<!-- boltstore %s -->\n' "$META" >> "$NOTES"
+          gh release create "$TAG" "$RUNNER_TEMP/$ASSET" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "${LABEL:-$TAG} $VNAME" --notes-file "$NOTES"
+          echo "Published $ASSET to release $TAG"

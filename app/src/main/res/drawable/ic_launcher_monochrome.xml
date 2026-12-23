@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group android:pivotX="512" android:pivotY="512" android:scaleX="0.7" android:scaleY="0.7" android:translateX="0" android:translateY="0">
+        <path android:fillColor="#FFFFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="8"
+            android:strokeLineJoin="round" android:pathData="M498,203 L733,178 L581,452 L586,463 L596,466 L703,456 L402,880 L396,862 L474,652 L470,641 L462,639 L355,650 Z M432,170 L667,145 L515,419 L520,430 L530,433 L637,423 L336,847 L330,829 L408,619 L404,608 L396,606 L289,617 Z M432,170 L667,145 L733,178 L498,203 Z M733,178 L581,452 L515,419 L667,145 Z M581,452 L586,463 L520,430 L515,419 Z M520,430 L530,433 L596,466 L586,463 Z M530,433 L637,423 L703,456 L596,466 Z M703,456 L402,880 L336,847 L637,423 Z M336,847 L330,829 L396,862 L402,880 Z M330,829 L408,619 L474,652 L396,862 Z M408,619 L404,608 L470,641 L474,652 Z M470,641 L462,639 L396,606 L404,608 Z M462,639 L355,650 L289,617 L396,606 Z M289,617 L432,170 L498,203 L355,650 Z" />
+    </group>
+</vector>
